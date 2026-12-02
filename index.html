@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17212b">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Prueba de lector QR</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#17212b;background:#f3f5f7}
+*{box-sizing:border-box} body{margin:0;padding:18px;max-width:680px;margin-inline:auto}
+header{padding:18px 0 8px} h1{font-size:1.45rem;margin:0 0 6px}
+p{line-height:1.45;color:#52606d}.panel{background:white;border:1px solid #dce2e8;border-radius:14px;padding:16px;margin:14px 0}
+button,input{font:inherit} button{border:0;border-radius:10px;padding:12px 15px;background:#17212b;color:white;font-weight:650;cursor:pointer}
+button.secondary{background:#e8edf2;color:#17212b} button:disabled{opacity:.5}
+input{width:100%;padding:12px;border:1px solid #cbd5df;border-radius:10px;margin:8px 0 10px}
+#reader{width:100%;overflow:hidden;border-radius:10px}
+.status{padding:14px;border-radius:10px;font-weight:700;margin-top:12px;background:#eef2f5}
+.good{background:#e3f5e9;color:#176536}.bad{background:#fff0e8;color:#9a3b12}.neutral{background:#eef2f5;color:#334155}
+.small{font-size:.88rem}.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
+ul{padding-left:20px} #history li{margin:6px 0}
+</style>
+</head>
+<body>
+<header>
+<h1>Prueba de lector QR</h1>
+<p>Prototipo local para comprobar la cámara y el registro de entradas. No contiene datos reales del evento.</p>
+</header>
+
+<section class="panel">
+<h2>1. Lector de cámara</h2>
+<div id="reader"></div>
+<div class="row" style="margin-top:12px">
+<button id="start">Activar cámara</button>
+<button id="stop" class="secondary" disabled>Detener</button>
+</div>
+<p class="small">El navegador solicitará permiso para usar la cámara. Si no aparece, comprueba los permisos del sitio en Brave.</p>
+</section>
+
+<section class="panel">
+<h2>2. Probar con un código</h2>
+<p>También puedes escribir el código de prueba manualmente.</p>
+<input id="manual" autocomplete="off" placeholder="Ej.: PRUEBA-001">
+<div class="row">
+<button id="check">Validar código</button>
+<button id="reset" class="secondary">Reiniciar prueba</button>
+</div>
+<div id="result" class="status neutral" role="status">Esperando un código…</div>
+</section>
+
+<section class="panel">
+<h2>3. Registros guardados en este teléfono</h2>
+<p class="small">Los códigos utilizados se guardan en el almacenamiento local del navegador.</p>
+<ul id="history"><li>Aún no hay registros.</li></ul>
+</section>
+
+<p class="small">Esta es solo una prueba técnica. Todavía no sincroniza con Google Sheets ni sirve para admitir público real.</p>
+
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+const result = document.getElementById('result');
+const historyEl = document.getElementById('history');
+const manual = document.getElementById('manual');
+const STORAGE_KEY = 'qr_test_used_v1';
+let scanner = null;
+let running = false;
+
+function getUsed(){ try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')}catch(e){return {}} }
+function showHistory(){
+  const used=getUsed(); const entries=Object.entries(used).sort((a,b)=>b[1]-a[1]);
+  historyEl.innerHTML='';
+  if(!entries.length){historyEl.innerHTML='<li>Aún no hay registros.</li>';return;}
+  entries.forEach(([code,time])=>{
+    const li=document.createElement('li');
+    li.textContent=code+' — '+new Date(time).toLocaleString();
+    historyEl.appendChild(li);
+  });
+}
+function validate(raw){
+  const code=String(raw||'').trim();
+  if(!code){result.className='status bad';result.textContent='Código vacío. Intenta de nuevo.';return;}
+  const used=getUsed();
+  if(used[code]){
+    result.className='status bad';
+    result.textContent='ENTRADA YA UTILIZADA · '+code;
+  }else{
+    used[code]=Date.now();
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(used));
+    result.className='status good';
+    result.textContent='ENTRADA VÁLIDA · '+code+' · registrada en este teléfono';
+    showHistory();
+  }
+}
+document.getElementById('check').addEventListener('click',()=>validate(manual.value));
+manual.addEventListener('keydown',e=>{if(e.key==='Enter')validate(manual.value)});
+document.getElementById('reset').addEventListener('click',()=>{
+  if(confirm('¿Borrar los registros de prueba de este teléfono?')){
+    localStorage.removeItem(STORAGE_KEY); result.className='status neutral';
+    result.textContent='Prueba reiniciada. Esperando un código…'; showHistory();
+  }
+});
+document.getElementById('start').addEventListener('click',async()=>{
+  if(!window.isSecureContext){result.className='status bad';result.textContent='La cámara requiere abrir esta aplicación desde una dirección HTTPS.';return;}
+  if(!window.Html5Qrcode){result.className='status bad';result.textContent='No se cargó el lector QR. Conéctate a internet y vuelve a abrir la página.';return;}
+  try{
+    scanner = scanner || new Html5Qrcode('reader');
+    await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:230,height:230}},decodedText=>{
+      validate(decodedText);
+      // Evita registrar varias veces el mismo QR en una ráfaga; la validación detectará duplicados.
+    },()=>{});
+    running=true; document.getElementById('start').disabled=true; document.getElementById('stop').disabled=false;
+  }catch(err){
+    result.className='status bad';
+    result.textContent='No se pudo activar la cámara: '+(err && err.message ? err.message : err);
+  }
+});
+document.getElementById('stop').addEventListener('click',async()=>{
+  if(scanner && running){try{await scanner.stop();}catch(e){} running=false;}
+  document.getElementById('start').disabled=false; document.getElementById('stop').disabled=true;
+});
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+showHistory();
+</script>
+</body>
+</html>
