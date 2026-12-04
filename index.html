@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="es">
 <head>
@@ -5,123 +6,420 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#17212b">
 <link rel="manifest" href="manifest.webmanifest">
-<title>Prueba de lector QR</title>
+<title>Lector QR - Muestra de logros</title>
+
 <style>
-:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#17212b;background:#f3f5f7}
-*{box-sizing:border-box} body{margin:0;padding:18px;max-width:680px;margin-inline:auto}
-header{padding:18px 0 8px} h1{font-size:1.45rem;margin:0 0 6px}
-p{line-height:1.45;color:#52606d}.panel{background:white;border:1px solid #dce2e8;border-radius:14px;padding:16px;margin:14px 0}
-button,input{font:inherit} button{border:0;border-radius:10px;padding:12px 15px;background:#17212b;color:white;font-weight:650;cursor:pointer}
-button.secondary{background:#e8edf2;color:#17212b} button:disabled{opacity:.5}
-input{width:100%;padding:12px;border:1px solid #cbd5df;border-radius:10px;margin:8px 0 10px}
+:root{
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  color:#17212b;background:#f3f5f7
+}
+*{box-sizing:border-box}
+body{margin:0;padding:18px;max-width:680px;margin-inline:auto}
+header{padding:18px 0 8px}
+h1{font-size:1.4rem;margin:0 0 6px}
+h2{font-size:1.1rem;margin-top:0}
+p{line-height:1.45;color:#52606d}
+.panel{background:white;border:1px solid #dce2e8;border-radius:14px;padding:16px;margin:14px 0}
+button,input{font:inherit}
+button{
+  border:0;border-radius:10px;padding:12px 15px;
+  background:#17212b;color:white;font-weight:650;cursor:pointer
+}
+button.secondary{background:#e8edf2;color:#17212b}
+button:disabled{opacity:.45;cursor:not-allowed}
+input[type=file]{width:100%;padding:12px;border:1px solid #cbd5df;border-radius:10px;margin:8px 0}
+input[type=text]{
+  width:100%;padding:12px;border:1px solid #cbd5df;
+  border-radius:10px;margin:8px 0 10px
+}
 #reader{width:100%;overflow:hidden;border-radius:10px}
-.status{padding:14px;border-radius:10px;font-weight:700;margin-top:12px;background:#eef2f5}
-.good{background:#e3f5e9;color:#176536}.bad{background:#fff0e8;color:#9a3b12}.neutral{background:#eef2f5;color:#334155}
-.small{font-size:.88rem}.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
-ul{padding-left:20px} #history li{margin:6px 0}
+.status{padding:14px;border-radius:10px;font-weight:700;margin-top:12px;background:#eef2f5;overflow-wrap:anywhere}
+.good{background:#e3f5e9;color:#176536}
+.bad{background:#fff0e8;color:#9a3b12}
+.neutral{background:#eef2f5;color:#334155}
+.small{font-size:.88rem}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1}
+ul{padding-left:20px}
+#history li{margin:7px 0;overflow-wrap:anywhere}
+.stat{font-size:1.5rem;font-weight:750}
 </style>
 </head>
+
 <body>
+
 <header>
-<h1>Prueba de lector QR</h1>
-<p>Prototipo local para comprobar la cámara y el registro de entradas. No contiene datos reales del evento.</p>
+<h1>Lector QR — Muestra de logros</h1>
+<p>Control local de entradas autorizadas. Diseñado para funcionar sin conexión después de cargar la aplicación y la lista.</p>
 </header>
 
 <section class="panel">
-<h2>1. Lector de cámara</h2>
+<h2>1. Lista de entradas autorizadas</h2>
+<p class="small">
+Selecciona el archivo JSON exportado desde Google Sheets.
+Solo se admitirán códigos pagados y emitidos incluidos en esa lista.
+</p>
+
+<input id="fileInput" type="file" accept=".json,application/json">
+
+<div id="listStatus" class="status neutral">
+Todavía no se ha importado una lista.
+</div>
+
+<p class="small" id="listInfo">Sin lista autorizada.</p>
+</section>
+
+<section class="panel">
+<h2>2. Lector de cámara</h2>
 <div id="reader"></div>
+
 <div class="row" style="margin-top:12px">
-<button id="start">Activar cámara</button>
+<button id="start" disabled>Activar cámara</button>
 <button id="stop" class="secondary" disabled>Detener</button>
 </div>
-<p class="small">El navegador solicitará permiso para usar la cámara. Si no aparece, comprueba los permisos del sitio en Brave.</p>
+
+<p class="small">
+El lector necesita permiso para utilizar la cámara.
+La lista autorizada debe estar cargada antes de comenzar.
+</p>
 </section>
 
 <section class="panel">
-<h2>2. Probar con un código</h2>
-<p>También puedes escribir el código de prueba manualmente.</p>
-<input id="manual" autocomplete="off" placeholder="Ej.: PRUEBA-001">
+<h2>3. Validación manual</h2>
+<p>Si la cámara no puede leer un código, puedes escribirlo aquí.</p>
+
+<input id="manual" type="text" autocomplete="off" placeholder="Introduce el código QR">
+
 <div class="row">
 <button id="check">Validar código</button>
-<button id="reset" class="secondary">Reiniciar prueba</button>
 </div>
-<div id="result" class="status neutral" role="status">Esperando un código…</div>
+
+<div id="result" class="status neutral" role="status">
+Esperando un código…
+</div>
 </section>
 
 <section class="panel">
-<h2>3. Registros guardados en este teléfono</h2>
-<p class="small">Los códigos utilizados se guardan en el almacenamiento local del navegador.</p>
-<ul id="history"><li>Aún no hay registros.</li></ul>
+<h2>4. Control de ingresos</h2>
+<div class="stat" id="usedCount">0</div>
+<p class="small">Entradas registradas en este teléfono.</p>
+
+<ul id="history">
+<li>Aún no hay ingresos registrados.</li>
+</ul>
+
+<button id="exportLog" class="secondary" disabled>
+Exportar registro de ingresos
+</button>
 </section>
 
-<p class="small">Esta es solo una prueba técnica. Todavía no sincroniza con Google Sheets ni sirve para admitir público real.</p>
+<p class="small">
+El lector conserva la lista autorizada y los ingresos en el almacenamiento local del navegador. Utiliza un solo teléfono para controlar el acceso. Los registros deberán exportarse y sincronizarse posteriormente con Google Sheets.
+</p>
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
 <script>
+const AUTH_KEY = 'muestra_autorizadas_v1';
+const USED_KEY = 'muestra_ingresos_v1';
+
 const result = document.getElementById('result');
+const listStatus = document.getElementById('listStatus');
+const listInfo = document.getElementById('listInfo');
 const historyEl = document.getElementById('history');
 const manual = document.getElementById('manual');
-const STORAGE_KEY = 'qr_test_used_v1';
+const fileInput = document.getElementById('fileInput');
+
 let scanner = null;
 let running = false;
 
-function getUsed(){ try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')}catch(e){return {}} }
+function getAuthorized(){
+  try{
+    const data = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
+    if(!data || !Array.isArray(data.entradas)) return null;
+    return data;
+  }catch(e){
+    return null;
+  }
+}
+
+function getUsed(){
+  try{
+    return JSON.parse(localStorage.getItem(USED_KEY) || '{}');
+  }catch(e){
+    return {};
+  }
+}
+
+function setStatus(element, type, message){
+  element.className = 'status ' + type;
+  element.textContent = message;
+}
+
+function showList(){
+  const data = getAuthorized();
+
+  if(!data){
+    setStatus(listStatus,'neutral','Todavía no se ha importado una lista.');
+    listInfo.textContent = 'Sin lista autorizada.';
+    document.getElementById('start').disabled = true;
+    return;
+  }
+
+  const count = data.entradas.length;
+
+  setStatus(
+    listStatus,
+    count ? 'good' : 'neutral',
+    count
+      ? 'Lista autorizada cargada correctamente.'
+      : 'Archivo importado correctamente, pero no contiene entradas autorizadas.'
+  );
+
+  listInfo.textContent =
+    'Evento: ' + data.evento +
+    ' | Entradas autorizadas: ' + count;
+
+  document.getElementById('start').disabled = count === 0;
+}
+
 function showHistory(){
-  const used=getUsed(); const entries=Object.entries(used).sort((a,b)=>b[1]-a[1]);
-  historyEl.innerHTML='';
-  if(!entries.length){historyEl.innerHTML='<li>Aún no hay registros.</li>';return;}
-  entries.forEach(([code,time])=>{
-    const li=document.createElement('li');
-    li.textContent=code+' — '+new Date(time).toLocaleString();
+  const used = getUsed();
+  const entries = Object.entries(used)
+    .sort((a,b)=>b[1].fecha-a[1].fecha);
+
+  document.getElementById('usedCount').textContent = entries.length;
+  document.getElementById('exportLog').disabled = entries.length === 0;
+
+  historyEl.innerHTML = '';
+
+  if(!entries.length){
+    historyEl.innerHTML = '<li>Aún no hay ingresos registrados.</li>';
+    return;
+  }
+
+  entries.forEach(([code,record])=>{
+    const li = document.createElement('li');
+    li.textContent = code + ' — ' +
+      new Date(record.fecha).toLocaleString();
     historyEl.appendChild(li);
   });
 }
+
 function validate(raw){
-  const code=String(raw||'').trim();
-  if(!code){result.className='status bad';result.textContent='Código vacío. Intenta de nuevo.';return;}
-  const used=getUsed();
+  const code = String(raw || '').trim();
+
+  if(!code){
+    setStatus(result,'bad','Código vacío. Intenta de nuevo.');
+    return;
+  }
+
+  const data = getAuthorized();
+
+  if(!data){
+    setStatus(result,'bad','Primero debes importar la lista autorizada.');
+    return;
+  }
+
+  const authorized = data.entradas.some(
+    item => item.codigo === code
+  );
+
+  if(!authorized){
+    setStatus(result,'bad','ENTRADA NO AUTORIZADA · ' + code);
+    return;
+  }
+
+  const used = getUsed();
+
   if(used[code]){
-    result.className='status bad';
-    result.textContent='ENTRADA YA UTILIZADA · '+code;
-  }else{
-    used[code]=Date.now();
-    localStorage.setItem(STORAGE_KEY,JSON.stringify(used));
-    result.className='status good';
-    result.textContent='ENTRADA VÁLIDA · '+code+' · registrada en este teléfono';
-    showHistory();
+    setStatus(result,'bad','ENTRADA YA UTILIZADA · ' + code);
+    return;
   }
+
+  used[code] = {
+    fecha: Date.now(),
+    resultado: 'Ingresada'
+  };
+
+  try{
+    localStorage.setItem(USED_KEY,JSON.stringify(used));
+  }catch(e){
+    setStatus(result,'bad','No se pudo guardar el ingreso en este teléfono.');
+    return;
+  }
+
+  setStatus(
+    result,
+    'good',
+    'ENTRADA VÁLIDA · ' + code + ' · INGRESO REGISTRADO'
+  );
+
+  manual.value = '';
+  showHistory();
 }
-document.getElementById('check').addEventListener('click',()=>validate(manual.value));
-manual.addEventListener('keydown',e=>{if(e.key==='Enter')validate(manual.value)});
-document.getElementById('reset').addEventListener('click',()=>{
-  if(confirm('¿Borrar los registros de prueba de este teléfono?')){
-    localStorage.removeItem(STORAGE_KEY); result.className='status neutral';
-    result.textContent='Prueba reiniciada. Esperando un código…'; showHistory();
+
+fileInput.addEventListener('change',async()=>{
+  const file = fileInput.files[0];
+  if(!file) return;
+
+  try{
+    const text = await file.text();
+    const data = JSON.parse(text);
+
+    if(
+      !data ||
+      typeof data.evento !== 'string' ||
+      !data.evento.trim() ||
+      !Array.isArray(data.entradas) ||
+      !Number.isInteger(data.total) ||
+      data.total !== data.entradas.length
+    ){
+      throw new Error('La estructura del archivo no es válida.');
+    }
+
+    const codes = data.entradas.map(item=>{
+      if(!item || typeof item.codigo !== 'string' || !item.codigo.trim()){
+        throw new Error('El archivo contiene un código inválido.');
+      }
+      return item.codigo.trim();
+    });
+
+    if(new Set(codes).size !== codes.length){
+      throw new Error('El archivo contiene códigos duplicados.');
+    }
+
+    data.entradas = codes.map(codigo=>({codigo}));
+
+    localStorage.setItem(AUTH_KEY,JSON.stringify(data));
+
+    setStatus(
+      listStatus,
+      'good',
+      'Lista importada. ' + codes.length + ' entradas autorizadas.'
+    );
+
+    showList();
+    setStatus(result,'neutral','Lista preparada. Puedes comenzar las pruebas.');
+
+  }catch(e){
+    setStatus(
+      listStatus,
+      'bad',
+      'No se pudo importar el archivo: ' + e.message
+    );
   }
+
+  fileInput.value = '';
 });
+
+document.getElementById('check').addEventListener(
+  'click',()=>validate(manual.value)
+);
+
+manual.addEventListener('keydown',e=>{
+  if(e.key === 'Enter') validate(manual.value);
+});
+
 document.getElementById('start').addEventListener('click',async()=>{
-  if(!window.isSecureContext){result.className='status bad';result.textContent='La cámara requiere abrir esta aplicación desde una dirección HTTPS.';return;}
-  if(!window.Html5Qrcode){result.className='status bad';result.textContent='No se cargó el lector QR. Conéctate a internet y vuelve a abrir la página.';return;}
+  const data = getAuthorized();
+
+  if(!data || data.entradas.length === 0){
+    setStatus(result,'bad','No hay entradas autorizadas para escanear.');
+    return;
+  }
+
+  if(!window.isSecureContext){
+    setStatus(result,'bad','La cámara requiere una dirección HTTPS.');
+    return;
+  }
+
+  if(!window.Html5Qrcode){
+    setStatus(result,'bad','No se cargó el lector QR. Conéctate a Internet y vuelve a abrir la aplicación.');
+    return;
+  }
+
   try{
     scanner = scanner || new Html5Qrcode('reader');
-    await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:230,height:230}},decodedText=>{
-      validate(decodedText);
-      // Evita registrar varias veces el mismo QR en una ráfaga; la validación detectará duplicados.
-    },()=>{});
-    running=true; document.getElementById('start').disabled=true; document.getElementById('stop').disabled=false;
+
+    await scanner.start(
+      {facingMode:'environment'},
+      {fps:10,qrbox:{width:230,height:230}},
+      decodedText=>{
+        validate(decodedText);
+      },
+      ()=>{}
+    );
+
+    running = true;
+    document.getElementById('start').disabled = true;
+    document.getElementById('stop').disabled = false;
+
   }catch(err){
-    result.className='status bad';
-    result.textContent='No se pudo activar la cámara: '+(err && err.message ? err.message : err);
+    setStatus(
+      result,
+      'bad',
+      'No se pudo activar la cámara: ' +
+      (err && err.message ? err.message : err)
+    );
   }
 });
+
 document.getElementById('stop').addEventListener('click',async()=>{
-  if(scanner && running){try{await scanner.stop();}catch(e){} running=false;}
-  document.getElementById('start').disabled=false; document.getElementById('stop').disabled=true;
+  if(scanner && running){
+    try{
+      await scanner.stop();
+    }catch(e){}
+
+    running = false;
+  }
+
+  document.getElementById('start').disabled =
+    !getAuthorized() || getAuthorized().entradas.length === 0;
+
+  document.getElementById('stop').disabled = true;
 });
-if('serviceWorker' in navigator && location.protocol.startsWith('http')){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-}
+
+document.getElementById('exportLog').addEventListener('click',()=>{
+  const data = getAuthorized();
+  const used = getUsed();
+
+  const records = Object.entries(used).map(([codigo,record])=>({
+    codigo,
+    fecha: new Date(record.fecha).toISOString(),
+    resultado: record.resultado
+  }));
+
+  const output = {
+    evento: data ? data.evento : '',
+    exportado: new Date().toISOString(),
+    total: records.length,
+    ingresos: records
+  };
+
+  const blob = new Blob(
+    [JSON.stringify(output,null,2)],
+    {type:'application/json'}
+  );
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+
+  a.href = url;
+  a.download = 'Registro_ingresos_Muestra.json';
+  a.click();
+
+  URL.revokeObjectURL(url);
+});
+
+showList();
 showHistory();
+
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  });
+}
 </script>
 </body>
 </html>
