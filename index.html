@@ -33,7 +33,11 @@ input[type=text]{
   border-radius:10px;margin:8px 0 10px
 }
 #reader{width:100%;overflow:hidden;border-radius:10px}
-.status{padding:14px;border-radius:10px;font-weight:700;margin-top:12px;background:#eef2f5;overflow-wrap:anywhere}
+.status{padding:16px;border-radius:12px;font-weight:750;margin-top:12px;background:#eef2f5;overflow-wrap:anywhere}
+#result{min-height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:1.15rem;line-height:1.4;white-space:pre-line;border:2px solid transparent}
+#result.good{border-color:#42a66a}
+#result.bad{border-color:#d97757}
+#result.neutral{border-color:#cbd5df}
 .good{background:#e3f5e9;color:#176536}
 .bad{background:#fff0e8;color:#9a3b12}
 .neutral{background:#eef2f5;color:#334155}
@@ -78,9 +82,16 @@ Todavía no se ha importado una lista.
 <button id="stop" class="secondary" disabled>Detener</button>
 </div>
 
+<div id="result" class="status neutral" role="status" aria-live="assertive">
+LISTO PARA ESCANEAR
+Carga la lista y activa la cámara.
+</div>
+
 <p class="small">
-El lector necesita permiso para utilizar la cámara.
-La lista autorizada debe estar cargada antes de comenzar.
+Después de cada lectura, retira el QR del encuadre. El lector quedará listo automáticamente para la siguiente persona.
+</p>
+<p class="small">
+El lector necesita permiso para utilizar la cámara. La lista autorizada debe estar cargada antes de comenzar.
 </p>
 </section>
 
@@ -94,9 +105,7 @@ La lista autorizada debe estar cargada antes de comenzar.
 <button id="check">Validar código</button>
 </div>
 
-<div id="result" class="status neutral" role="status">
-Esperando un código…
-</div>
+
 </section>
 
 <section class="panel">
@@ -132,6 +141,58 @@ const fileInput = document.getElementById('fileInput');
 
 let scanner = null;
 let running = false;
+let scanLocked = false;
+let unlockTimer = null;
+let audioContext = null;
+
+// El sonido es un apoyo opcional; el indicador visual siempre funciona.
+function prepareAudio(){
+  try{
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if(AudioCtx && !audioContext) audioContext = new AudioCtx();
+    if(audioContext && audioContext.state === 'suspended') audioContext.resume();
+  }catch(e){}
+}
+
+function playTone(kind){
+  try{
+    if(!audioContext) return;
+    if(audioContext.state === 'suspended') audioContext.resume();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const accepted = kind === 'good';
+    oscillator.type = 'sine';
+    oscillator.frequency.value = accepted ? 880 : 260;
+    gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.12, audioContext.currentTime + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.18);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + 0.19);
+  }catch(e){}
+}
+
+function handleCameraMiss(){
+  // Desbloquea solo después de que el QR haya desaparecido del encuadre.
+  if(scanLocked && !unlockTimer){
+    unlockTimer = setTimeout(()=>{
+      scanLocked = false;
+      unlockTimer = null;
+      setStatus(result,'neutral','LISTO PARA EL SIGUIENTE QR\nPresenta el próximo código.');
+    },900);
+  }
+}
+
+function handleCameraScan(decodedText){
+  if(scanLocked) return;
+  scanLocked = true;
+  if(unlockTimer){
+    clearTimeout(unlockTimer);
+    unlockTimer = null;
+  }
+  validate(decodedText,'camera');
+}
 
 function getAuthorized(){
   try{
@@ -206,19 +267,22 @@ function showHistory(){
   });
 }
 
-function validate(raw){
+function validate(raw, source='manual'){
   const code = String(raw || '').trim();
+  const camera = source === 'camera';
 
   if(!code){
-    setStatus(result,'bad','Código vacío. Intenta de nuevo.');
-    return;
+    setStatus(result,'bad','CÓDIGO VACÍO\nIntenta de nuevo.');
+    playTone('bad');
+    return 'empty';
   }
 
   const data = getAuthorized();
 
   if(!data){
-    setStatus(result,'bad','Primero debes importar la lista autorizada.');
-    return;
+    setStatus(result,'bad','FALTA LA LISTA AUTORIZADA\nImporta la lista antes de continuar.');
+    playTone('bad');
+    return 'no-list';
   }
 
   const authorized = data.entradas.some(
@@ -226,15 +290,17 @@ function validate(raw){
   );
 
   if(!authorized){
-    setStatus(result,'bad','ENTRADA NO AUTORIZADA · ' + code);
-    return;
+    setStatus(result,'bad','ENTRADA NO AUTORIZADA\n' + code);
+    playTone('bad');
+    return 'unauthorized';
   }
 
   const used = getUsed();
 
   if(used[code]){
-    setStatus(result,'bad','ENTRADA YA UTILIZADA · ' + code);
-    return;
+    setStatus(result,'bad','ENTRADA YA UTILIZADA\n' + code);
+    playTone('bad');
+    return 'used';
   }
 
   used[code] = {
@@ -245,18 +311,20 @@ function validate(raw){
   try{
     localStorage.setItem(USED_KEY,JSON.stringify(used));
   }catch(e){
-    setStatus(result,'bad','No se pudo guardar el ingreso en este teléfono.');
-    return;
+    setStatus(result,'bad','NO SE PUDO GUARDAR EL INGRESO\n' + code);
+    playTone('bad');
+    return 'storage-error';
   }
 
   setStatus(
     result,
     'good',
-    'ENTRADA VÁLIDA · ' + code + ' · INGRESO REGISTRADO'
+    '✓ ENTRADA REGISTRADA\n' + code + (camera ? '\nRetira el QR para continuar.' : '')
   );
-
-  manual.value = '';
+  playTone('good');
+  if(!camera) manual.value = '';
   showHistory();
+  return 'valid';
 }
 
 fileInput.addEventListener('change',async()=>{
@@ -314,28 +382,29 @@ fileInput.addEventListener('change',async()=>{
 });
 
 document.getElementById('check').addEventListener(
-  'click',()=>validate(manual.value)
+  'click',()=>validate(manual.value,'manual')
 );
 
 manual.addEventListener('keydown',e=>{
-  if(e.key === 'Enter') validate(manual.value);
+  if(e.key === 'Enter') validate(manual.value,'manual');
 });
 
 document.getElementById('start').addEventListener('click',async()=>{
+  prepareAudio();
   const data = getAuthorized();
 
   if(!data || data.entradas.length === 0){
-    setStatus(result,'bad','No hay entradas autorizadas para escanear.');
+    setStatus(result,'bad','NO HAY ENTRADAS AUTORIZADAS\nImporta una lista válida.');
     return;
   }
 
   if(!window.isSecureContext){
-    setStatus(result,'bad','La cámara requiere una dirección HTTPS.');
+    setStatus(result,'bad','LA CÁMARA REQUIERE HTTPS');
     return;
   }
 
   if(!window.Html5Qrcode){
-    setStatus(result,'bad','No se cargó el lector QR. Conéctate a Internet y vuelve a abrir la aplicación.');
+    setStatus(result,'bad','NO SE CARGÓ EL LECTOR QR\nConéctate y vuelve a abrir la aplicación.');
     return;
   }
 
@@ -345,13 +414,13 @@ document.getElementById('start').addEventListener('click',async()=>{
     await scanner.start(
       {facingMode:'environment'},
       {fps:10,qrbox:{width:230,height:230}},
-      decodedText=>{
-        validate(decodedText);
-      },
-      ()=>{}
+      decodedText=>handleCameraScan(decodedText),
+      ()=>handleCameraMiss()
     );
 
     running = true;
+    scanLocked = false;
+    setStatus(result,'neutral','CÁMARA ACTIVA\nPresenta el QR frente a la cámara.');
     document.getElementById('start').disabled = true;
     document.getElementById('stop').disabled = false;
 
@@ -372,6 +441,9 @@ document.getElementById('stop').addEventListener('click',async()=>{
     }catch(e){}
 
     running = false;
+    scanLocked = false;
+    if(unlockTimer){ clearTimeout(unlockTimer); unlockTimer = null; }
+    setStatus(result,'neutral','LECTOR DETENIDO\nPuedes volver a activar la cámara.');
   }
 
   document.getElementById('start').disabled =
@@ -407,13 +479,15 @@ document.getElementById('exportLog').addEventListener('click',()=>{
 
   a.href = url;
   a.download = 'Registro_ingresos_Muestra.json';
+  document.body.appendChild(a);
   a.click();
-
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 
 showList();
 showHistory();
+setStatus(result,'neutral','LISTO PARA ESCANEAR\nCarga la lista y activa la cámara.');
 
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   window.addEventListener('load',()=>{
