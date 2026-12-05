@@ -174,34 +174,19 @@ function playTone(kind){
 }
 
 function handleCameraMiss(){
-  // Solo desbloquea después de un periodo sin detectar ningún QR.
-  if(scanLocked && !unlockTimer){
-    unlockTimer = setTimeout(()=>{
-      scanLocked = false;
-      unlockTimer = null;
-      setStatus(
-        result,
-        'neutral',
-        'LISTO PARA EL SIGUIENTE QR\nPresenta el próximo código.'
-      );
-    },1500);
-  }
+  // El desbloqueo será manual.
 }
 
 function handleCameraScan(decodedText){
-  if(scanLocked){
-    // Si vuelve a detectar el QR, cancela el desbloqueo pendiente.
-    if(unlockTimer){
-      clearTimeout(unlockTimer);
-      unlockTimer = null;
-    }
-    return;
-  }
+  if(scanLocked) return;
 
   scanLocked = true;
   validate(decodedText,'camera');
+
+  const nextButton = document.getElementById('nextQrButton');
+  if(nextButton) nextButton.hidden = false;
 }
-}
+ 
 
 function getAuthorized(){
   try{
