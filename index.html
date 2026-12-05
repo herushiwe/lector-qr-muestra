@@ -87,8 +87,16 @@ LISTO PARA ESCANEAR
 Carga la lista y activa la cámara.
 </div>
 
+  <button id="nextQrButton" hidden onclick="
+  scanLocked = false;
+  this.hidden = true;
+  setStatus(result, 'neutral', 'LISTO PARA EL SIGUIENTE QR\nPresenta el próximo código.');
+">
+  Siguiente QR
+</button>
+
 <p class="small">
-Después de cada lectura, retira el QR del encuadre. El lector quedará listo automáticamente para la siguiente persona.
+Después de cada lectura, retira el QR del encuadre y pulsa Siguiente QR para atender a la próxima persona.
 </p>
 <p class="small">
 El lector necesita permiso para utilizar la cámara. La lista autorizada debe estar cargada antes de comenzar.
@@ -489,12 +497,5 @@ if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   });
 }
 </script>
-<button id="nextQrButton" hidden onclick="
-  scanLocked = false;
-  this.hidden = true;
-  setStatus(result, 'neutral', 'LISTO PARA EL SIGUIENTE QR\nPresenta el próximo código.');
-">
-  Siguiente QR
-</button>
 </body>
 </html>
