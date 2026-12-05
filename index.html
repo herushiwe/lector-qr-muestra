@@ -497,6 +497,89 @@ document.getElementById('exportLog').addEventListener('click',()=>{
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 
+document.getElementById('importLogButton').addEventListener('click',()=>{
+  document.getElementById('importLog').click();
+});
+
+document.getElementById('importLog').addEventListener('change',async()=>{
+  const file = document.getElementById('importLog').files[0];
+  if(!file) return;
+
+  try{
+    const text = await file.text();
+    const data = JSON.parse(text);
+
+    if(
+      !data ||
+      !Array.isArray(data.ingresos) ||
+      !Number.isInteger(data.total) ||
+      data.total !== data.ingresos.length
+    ){
+      throw new Error('La estructura del respaldo no es válida.');
+    }
+
+    const restored = {};
+
+    data.ingresos.forEach(record=>{
+      if(
+        !record ||
+        typeof record.codigo !== 'string' ||
+        !record.codigo.trim() ||
+        typeof record.fecha !== 'string' ||
+        !Number.isFinite(Date.parse(record.fecha)) ||
+        record.resultado !== 'Ingresada'
+      ){
+        throw new Error('El respaldo contiene un registro inválido.');
+      }
+
+      const codigo = record.codigo.trim();
+
+      if(restored[codigo]){
+        throw new Error('El respaldo contiene códigos duplicados.');
+      }
+
+      restored[codigo] = {
+        fecha: Date.parse(record.fecha),
+        resultado: 'Ingresada'
+      };
+    });
+
+    const used = getUsed();
+    let added = 0;
+
+    Object.entries(restored).forEach(([codigo,record])=>{
+      if(!used[codigo]){
+        used[codigo] = record;
+        added++;
+      }
+    });
+
+    localStorage.setItem(USED_KEY,JSON.stringify(used));
+
+    showHistory();
+
+    setStatus(
+      result,
+      'good',
+      'RESPALDO RESTAURADO\n' +
+      added + ' ingresos incorporados.\n' +
+      'Total en este teléfono: ' + Object.keys(used).length
+    );
+
+    playTone('good');
+
+  }catch(e){
+    setStatus(
+      result,
+      'bad',
+      'NO SE PUDO RESTAURAR EL RESPALDO\n' + e.message
+    );
+    playTone('bad');
+
+  }finally{
+    document.getElementById('importLog').value = '';
+  }
+});  
 showList();
 showHistory();
 setStatus(result,'neutral','LISTO PARA ESCANEAR\nCarga la lista y activa la cámara.');
