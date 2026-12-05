@@ -1,5 +1,5 @@
 
-const CACHE = 'lector-qr-prueba-v3';
+const CACHE = 'lector-qr-prueba-v4';
 
 const CORE = [
   './',
