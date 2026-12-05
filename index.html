@@ -489,5 +489,12 @@ if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   });
 }
 </script>
+<button id="nextQrButton" hidden onclick="
+  scanLocked = false;
+  this.hidden = true;
+  setStatus(result, 'neutral', 'LISTO PARA EL SIGUIENTE QR\nPresenta el próximo código.');
+">
+  Siguiente QR
+</button>
 </body>
 </html>
